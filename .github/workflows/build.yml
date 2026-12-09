@@ -1,8 +1,9 @@
-name: Build Debug APK
+name: Build & Release APK
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,20 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract App Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Detected release tag: ${TAG}"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -27,14 +42,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Run Unit Tests & Build Debug APK
+        run: gradle test assembleDebug --no-daemon
 
-      - name: Publish APK to GitHub Releases (latest)
+      - name: Publish Versioned Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest Debug Build
-          body: "Build automático gerado pelo GitHub Actions."
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "RepoManager ${{ steps.version.outputs.tag }}"
+          generate_release_notes: true
           files: app/build/outputs/apk/debug/app-debug.apk
           overwrite_files: true
